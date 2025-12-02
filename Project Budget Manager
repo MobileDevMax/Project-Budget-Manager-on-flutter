@@ -1,0 +1,232 @@
+import 'package:flutter/material.dart';
+
+void main() => runApp(BudgetApp());
+
+class BudgetApp extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      title: 'Project Budget Manager',
+      theme: ThemeData(
+        primarySwatch: Colors.blue,
+      ),
+      home: BudgetHomePage(),
+    );
+  }
+}
+
+class Transaction {
+  final String description;
+  final double amount;
+  final DateTime date;
+  final TransactionType type; 
+
+  Transaction({
+    required this.description,
+    required this.amount,
+    required this.date,
+    required this.type,
+  });
+}
+
+enum TransactionType { income, expense }
+
+class BudgetHomePage extends StatefulWidget {
+  @override
+  _BudgetHomePageState createState() => _BudgetHomePageState();
+}
+
+class _BudgetHomePageState extends State<BudgetHomePage> {
+  List<Transaction> transactions = [];
+
+  double get totalIncome => transactions
+      .where((tx) => tx.type == TransactionType.income)
+      .fold(0.0, (sum, tx) => sum + tx.amount);
+
+  double get totalExpenses => transactions
+      .where((tx) => tx.type == TransactionType.expense)
+      .fold(0.0, (sum, tx) => sum + tx.amount);
+
+  double get remainingBudget => totalIncome - totalExpenses;
+
+  void _addTransaction(Transaction transaction) {
+    setState(() {
+      transactions.add(transaction);
+    });
+  }
+
+  void _showAddTransactionDialog() {
+    showDialog(
+      context: context,
+      builder: (context) => AddTransactionDialog(onAdd: _addTransaction),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+        appBar: AppBar(
+          title: Text('Project Budget'),
+        ),
+        body: Column(
+          children: [
+            Container(
+              padding: EdgeInsets.all(16),
+              color: Colors.grey[200],
+              child: Column(
+                children: [
+                  Text(
+                    'Total Income: \$${totalIncome.toStringAsFixed(2)}',
+                    style: TextStyle(fontSize: 18),
+                  ),
+                  Text(
+                    'Total Expenses: \$${totalExpenses.toStringAsFixed(2)}',
+                    style: TextStyle(fontSize: 18),
+                  ),
+                  Text(
+                    'Remaining Budget: \$${remainingBudget.toStringAsFixed(2)}',
+                    style: TextStyle(
+                        fontSize: 20,
+                        fontWeight: FontWeight.bold,
+                        color: remainingBudget >= 0
+                            ? Colors.green
+                            : Colors.red),
+                  ),
+                ],
+              ),
+            ),
+            Expanded(
+              child: transactions.isEmpty
+                  ? Center(child: Text('No transactions yet'))
+                  : ListView.builder(
+                      itemCount: transactions.length,
+                      itemBuilder: (context, index) {
+                        final tx = transactions[index];
+                        return ListTile(
+                          leading: Icon(
+                            tx.type == TransactionType.income
+                                ? Icons.arrow_downward
+                                : Icons.arrow_upward,
+                            color: tx.type == TransactionType.income
+                                ? Colors.green
+                                : Colors.red,
+                          ),
+                          title: Text(tx.description),
+                          subtitle: Text(
+                              '${tx.date.toLocal().toString().split(' ')[0]}'),
+                          trailing: Text(
+                            '${tx.type == TransactionType.income ? '+' : '-'}\$${tx.amount.toStringAsFixed(2)}',
+                            style: TextStyle(
+                                color: tx.type == TransactionType.income
+                                    ? Colors.green
+                                    : Colors.red,
+                                fontWeight: FontWeight.bold),
+                          ),
+                        );
+                      },
+                    ),
+            ),
+          ],
+        ),
+        floatingActionButton: FloatingActionButton(
+          onPressed: _showAddTransactionDialog,
+          child: Icon(Icons.add),
+        ));
+  }
+}
+
+class AddTransactionDialog extends StatefulWidget {
+  final Function(Transaction) onAdd;
+
+  AddTransactionDialog({required this.onAdd});
+
+  @override
+  _AddTransactionDialogState createState() => _AddTransactionDialogState();
+}
+
+class _AddTransactionDialogState extends State<AddTransactionDialog> {
+  final _descriptionController = TextEditingController();
+  final _amountController = TextEditingController();
+  TransactionType? _selectedType;
+
+  void _submit() {
+    final description = _descriptionController.text.trim();
+    final amountText = _amountController.text.trim();
+    if (description.isEmpty || amountText.isEmpty || _selectedType == null) {
+      return;
+    }
+    final amount = double.tryParse(amountText);
+    if (amount == null || amount <= 0) {
+      return;
+    }
+
+    final transaction = Transaction(
+      description: description,
+      amount: amount,
+      date: DateTime.now(),
+      type: _selectedType!,
+    );
+    widget.onAdd(transaction);
+    Navigator.of(context).pop();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: Text('Add Transaction'),
+      content: SingleChildScrollView(
+        child: Column(
+          children: [
+            TextField(
+              controller: _descriptionController,
+              decoration: InputDecoration(labelText: 'Description'),
+            ),
+            TextField(
+              controller: _amountController,
+              decoration: InputDecoration(labelText: 'Amount'),
+              keyboardType:
+                  TextInputType.numberWithOptions(decimal: true),
+            ),
+            SizedBox(height: 10),
+            Row(
+              children: [
+                Expanded(
+                  child: RadioListTile<TransactionType>(
+                    title: Text('Income'),
+                    value: TransactionType.income,
+                    groupValue: _selectedType,
+                    onChanged: (val) {
+                      setState(() {
+                        _selectedType = val;
+                      });
+                    },
+                  ),
+                ),
+                Expanded(
+                  child: RadioListTile<TransactionType>(
+                    title: Text('Expense'),
+                    value: TransactionType.expense,
+                    groupValue: _selectedType,
+                    onChanged: (val) {
+                      setState(() {
+                        _selectedType = val;
+                      });
+                    },
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: Text('Cancel')),
+        ElevatedButton(
+            onPressed: _submit,
+            child: Text('Add')),
+      ],
+    );
+  }
+}
